@@ -4,9 +4,13 @@
   const entryEl = document.getElementById('entry');
   const promptsEl = document.getElementById('prompts');
   const saveHintEl = document.getElementById('save-hint');
+  const currentDateEl = document.getElementById('current-date');
+  const prevDayBtn = document.getElementById('prev-day');
+  const nextDayBtn = document.getElementById('next-day');
 
   const STORAGE_KEY = 'burrow-notes:entries';
   const CURRENT_KEY = 'burrow-notes:currentDate';
+  let currentDate = getTodayKey();
   const prompts = [
     'What are you grateful for today?',
     'What felt warm or comforting this week?',
@@ -26,6 +30,22 @@
     return d.toISOString().slice(0,10); // YYYY-MM-DD
   }
 
+  function formatDateDisplay(dateKey){
+    const d = new Date(dateKey + 'T00:00:00');
+    const today = new Date().toISOString().slice(0,10);
+    if (dateKey === today) return 'Today';
+    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0,10);
+    if (dateKey === yesterday) return 'Yesterday';
+    return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  }
+
+  function changeDate(offset){
+    const d = new Date(currentDate + 'T00:00:00');
+    d.setDate(d.getDate() + offset);
+    currentDate = d.toISOString().slice(0,10);
+    loadCurrentEntry();
+  }
+
   function loadEntries(){
     try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); }
     catch { return {}; }
@@ -35,15 +55,29 @@
     localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
   }
 
+  function loadCurrentEntry(){
+    const entries = loadEntries();
+    const entry = entries[currentDate] || '';
+    entryEl.value = entry;
+    if (currentDateEl) currentDateEl.textContent = formatDateDisplay(currentDate);
+    
+    // Update save hint to show if there are existing entries
+    const entryCount = Object.keys(entries).length;
+    if (entryCount > 1) {
+      saveHintEl.textContent = `${entryCount} entries saved locally`;
+    } else if (entry) {
+      saveHintEl.textContent = 'Entry saved locally';
+    } else {
+      saveHintEl.textContent = 'Start writing - auto-saves locally';
+    }
+  }
+
   function showEditor(){
     gateSection.hidden = true;
     editorSection.hidden = false;
     promptsEl.textContent = pickPrompt();
-    // Load today
-    const entries = loadEntries();
-    const today = getTodayKey();
-    const current = entries[today] || '';
-    entryEl.value = current;
+    currentDate = getTodayKey(); // Reset to today when opening editor
+    loadCurrentEntry();
   }
 
   function showGate(){
@@ -69,12 +103,24 @@
     clearTimeout(t);
     t = setTimeout(() => {
       const entries = loadEntries();
-      const today = getTodayKey();
-      entries[today] = entryEl.value;
+      entries[currentDate] = entryEl.value;
       saveEntries(entries);
-      saveHintEl.textContent = 'Autosaved locally';
+      saveHintEl.textContent = 'Saved locally ✓';
     }, 400);
   });
+
+  // Date navigation event listeners
+  prevDayBtn?.addEventListener('click', () => {
+    console.log('Previous day clicked');
+    changeDate(-1);
+  });
+  nextDayBtn?.addEventListener('click', () => {
+    console.log('Next day clicked');
+    changeDate(1);
+  });
+  
+  // Debug: Log if buttons are found
+  console.log('Navigation buttons found:', { prevDayBtn: !!prevDayBtn, nextDayBtn: !!nextDayBtn });
 
   // Service worker registration (for offline cache of static assets)
   if ('serviceWorker' in navigator) {
